@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Sales Call Intelligence Center</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0f2f5; color: #1f2937; margin: 40px; }
+        .wrapper { max-width: 1000px; margin: 0 auto; background: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        h2 { margin-top: 0; color: #111827; }
+        textarea { width: 100%; height: 160px; padding: 12px; border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+        button { background: #2563eb; color: #ffffff; border: none; padding: 12px 24px; font-size: 15px; font-weight: 600; border-radius: 6px; cursor: pointer; margin-top: 15px; transition: background 0.2s; }
+        button:hover { background: #1d4ed8; }
+        button:disabled { background: #9ca3af; cursor: not-allowed; }
+        .dashboard { margin-top: 35px; display: none; border-top: 2px solid #e5e7eb; padding-top: 25px; }
+        .meta-strip { display: flex; gap: 30px; margin-bottom: 25px; background: #f9fafb; padding: 15px; border-radius: 8px; border: 1px solid #e5e7eb; }
+        .stat-box { font-size: 16px; }
+        .stat-val { font-weight: 700; color: #2563eb; }
+        .layout-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
+        .panel { background: #f9fafb; border-top: 4px solid #2563eb; padding: 20px; border-radius: 6px; border-left: 1px solid #e5e7eb; border-right: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; }
+        .panel h4 { margin-top: 0; margin-bottom: 15px; color: #374151; font-size: 16px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+        .meddic-item { margin-bottom: 15px; font-size: 14px; }
+        .meddic-item strong { color: #4b5563; }
+        .quote-block { font-style: italic; color: #6b7280; font-size: 13px; margin-top: 4px; padding-left: 10px; border-left: 2px solid #d1d5db; }
+        ul { padding-left: 20px; margin: 0; font-size: 14px; }
+        li { margin-bottom: 8px; }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <h2>🎙️ Sales Call Intelligence Dashboard</h2>
+    <p style="color: #6b7280; margin-bottom: 20px;">Paste raw conversation transcripts to evaluate rep pipeline discovery execution, objection handling metrics, and coaching parameters.</p>
+    
+    <textarea id="callTranscript" placeholder="Paste dialogue strings here...&#10;&#10;Rep: Hi Mark, thanks for connecting today. What core performance gaps are you hitting with your current solution?&#10;Customer: Our data ingestion lags by 15 minutes, which costs us active shoppers..."></textarea>
+    <br>
+    <button id="execBtn" onclick="runPipelineAnalysis()">Run Call Analysis</button>
+
+    <div id="dashboardView" class="dashboard">
+        <div class="meta-strip">
+            <div class="stat-box">🗣️ <strong>Talk Ratio:</strong> <span id="ratioMetric" class="stat-val"></span></div>
+            <div class="stat-box">⚠️ <strong>Deal Risk Score:</strong> <span id="riskMetric" class="stat-val" style="color: #dc2626;"></span>/10</div>
+        </div>
+        
+        <div class="layout-grid">
+            <div class="panel">
+                <h4>🎯 MEDDIC Validation Extraction</h4>
+                <div id="meddicList"></div>
+            </div>
+            
+            <div class="panel" style="border-top-color: #dc2626;">
+                <h4>⚡ Identified Risks & Action Items</h4>
+                <p><strong>Deal Risks Identified:</strong></p>
+                <ul id="risksList" style="margin-bottom:15px;"></ul>
+                <p><strong>Time-Bound Commitments:</strong></p>
+                <ul id="actionsList"></ul>
+            </div>
+        </div>
+
+        <div class="panel" style="margin-top: 25px; border-top-color: #16a34a; width: 100%; box-sizing: border-box;">
+            <h4>🧠 Target Rep Coaching Insights</h4>
+            <ul id="coachingList"></ul>
+        </div>
+    </div>
+</div>
+
+<script>
+async function runPipelineAnalysis() {
+    const textContent = document.getElementById('callTranscript').value;
+    if(!textContent.trim()) return alert("Please input a valid text transcript string to execute.");
+    
+    const triggerBtn = document.getElementById('execBtn');
+    triggerBtn.innerText = "Processing Conversations Matrix...";
+    triggerBtn.disabled = true;
+
+    try {
+        const networkResponse = await fetch('http://localhost:3000/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ transcript: textContent })
+        });
+        
+        if(!networkResponse.ok) throw new Error("API Execution Interrupted.");
+        const resultsData = await networkResponse.json();
+        
+        // Render Top Metrics
+        document.getElementById('ratioMetric').innerText = resultsData.talkRatio;
+        document.getElementById('riskMetric').innerText = resultsData.dealIntelligence.riskScore;
+        
+        // Render MEDDIC Elements cleanly
+        let htmlBuffer = '';
+        for (let metricKey in resultsData.meddic) {
+            const block = resultsData.meddic[metricKey];
+            const cleanTitle = metricKey.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+            htmlBuffer += `
+                <div class="meddic-item">
+                    <strong>${cleanTitle}:</strong> ${block.value || "Not Found/Discussed"} 
+                    <span style="font-size:11px; padding:2px 6px; background:#e5e7eb; border-radius:4px; margin-left:5px;">Conf: ${block.confidence}</span>
+                    ${block.quote ? `<div class="quote-block">"${block.quote}"</div>` : ''}
+                </div>`;
+        }
+        document.getElementById('meddicList').innerHTML = htmlBuffer;
+
+        // Render Action Blocks and Risks
+        document.getElementById('risksList').innerHTML = resultsData.dealIntelligence.riskFactors.map(r => `<li>${r}</li>`).join('');
+        document.getElementById('actionsList').innerHTML = resultsData.dealIntelligence.nextActions.map(a => `<li>${a}</li>`).join('');
+        
+        // Render Professional Coaching Takeaways
+        document.getElementById('coachingList').innerHTML = resultsData.coaching.map(c => `<li>${c}</li>`).join('');
+
+        document.getElementById('dashboardView').style.display = 'block';
+    } catch (err) {
+        alert("Pipeline Parsing Interrupted: " + err.message);
+    } finally {
+        triggerBtn.innerText = "Run Call Analysis";
+        triggerBtn.disabled = false;
+    }
+}
+</script>
+</body>
+</html>
